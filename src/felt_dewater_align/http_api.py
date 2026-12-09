@@ -12,6 +12,7 @@ ROUTE_TABLE = [
     {"method": "GET", "path": "/healthz", "description": "Service liveness and active rule revision"},
     {"method": "GET", "path": "/routes", "description": "Registered HTTP API routes"},
     {"method": "GET", "path": "/api/v1/press/state", "description": "Active rule snapshot, weights, and felt alert"},
+    {"method": "GET", "path": "/api/v1/press/scope", "description": "Latest nip sharing-scope cohorts and stable alert state"},
     {"method": "POST", "path": "/api/v1/press/batches", "description": "Ingest, align, arbitrate, and commit batch"},
     {"method": "POST", "path": "/api/v1/press/policies/rollback", "description": "Optimistic-lock rule rollback"},
     {"method": "GET", "path": "/api/v1/press/audit", "description": "Batch ledger and audit events"},
@@ -44,6 +45,9 @@ class PressRouter:
 
         if upper_method == "GET" and path == "/api/v1/press/state":
             return 200, self._coordinator.get_state()
+
+        if upper_method == "GET" and path == "/api/v1/press/scope":
+            return 200, self._coordinator.get_scope_state()
 
         if upper_method == "GET" and path == "/api/v1/press/audit":
             limit = int(query.get("limit", ["50"])[0])

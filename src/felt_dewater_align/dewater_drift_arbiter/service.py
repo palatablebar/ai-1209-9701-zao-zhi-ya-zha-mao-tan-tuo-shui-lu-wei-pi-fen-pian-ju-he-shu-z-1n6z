@@ -18,14 +18,19 @@ class DewaterDriftArbiterService:
 
     def build_shard_summaries(
         self,
-        reduction: AlignedReductionResult,
+        reduction: AlignedReductionResult | None,
         shard_diagnostics: Sequence[dict[str, object]],
     ) -> list[ShardTelemetrySummary]:
         """Build typed shard telemetry summaries from aligned reduction and per-shard diagnostics."""
         summaries: list[ShardTelemetrySummary] = []
+        per_nip_means = reduction.per_nip_target_means if reduction is not None else {}
+        fallback_mean = reduction.target_mean if reduction is not None else 0.0
+        fallback_version = reduction.rule_version if reduction is not None else None
+        fallback_revision = reduction.revision if reduction is not None else None
         for item in shard_diagnostics:
             nip_id = int(item["nip_id"])
-            mean_dewater = float(item.get("mean_dewater", reduction.per_nip_target_means.get(nip_id, reduction.target_mean)))
+            raw_mean = item.get("mean_dewater")
+            mean_dewater = float(raw_mean) if raw_mean is not None else per_nip_means.get(nip_id, fallback_mean)
             summaries.append(
                 ShardTelemetrySummary(
                     shard_id=str(item["shard_id"]),
@@ -36,8 +41,8 @@ class DewaterDriftArbiterService:
                     mean_dewater=mean_dewater,
                     mean_residual=float(item.get("mean_residual", 0.0)),
                     max_abs_z=float(item.get("max_abs_z", 0.0)),
-                    rule_version=str(item.get("rule_version", reduction.rule_version)),
-                    revision=int(item.get("revision", reduction.revision)),
+                    rule_version=str(item.get("rule_version", fallback_version or "v1.0.0")),
+                    revision=int(item.get("revision", fallback_revision or 1)),
                 )
             )
         return summaries
@@ -111,6 +116,31 @@ class DewaterDriftArbiterService:
             reason="within nominal press window",
         )
 
+    def score_nip_health(
+        self,
+        summaries: Sequence[ShardTelemetrySummary],
+        verdicts: Sequence[ShardVerdict],
+        snapshot: RuleVersionSnapshot,
+    ) -> dict[int, float]:
+        """Per-nip felt health score (0..100) for every shard/nip in the batch.
+
+        The map is a diagnostic surface covering the FULL batch (including
+        isolated zones); the aggregate alert instead uses the scope-consistent
+        accepted set inside :meth:`arbitrate`.
+        """
+        nip_scores: dict[int, float] = {}
+        for summary, verdict in zip(summaries, verdicts):
+            base_score = max(
+                0.0,
+                min(100.0, (summary.mean_dewater / max(snapshot.felt_watch_threshold, 1.0)) * 80.0),
+            )
+            if verdict.action == "QUARANTINE":
+                base_score = min(base_score, 25.0)
+            elif verdict.action == "DOWNWEIGHT":
+                base_score *= 0.85
+            nip_scores[summary.nip_id] = round(base_score, 2)
+        return nip_scores
+
     def arbitrate(
         self,
         batch_id: str,
@@ -160,18 +190,12 @@ class DewaterDriftArbiterService:
 
         weighted_eff_num = 0.0
         weighted_eff_den = 0.0
-        nip_scores: dict[int, float] = {}
+        nip_scores = self.score_nip_health(shard_summaries, verdicts, snapshot)
         for summary, verdict in zip(shard_summaries, verdicts):
             if verdict.assigned_weight_factor > 0.0 and summary.valid_count > 0:
                 w = verdict.assigned_weight_factor * summary.valid_count
                 weighted_eff_num += w * summary.mean_dewater
                 weighted_eff_den += w
-            base_score = max(0.0, min(100.0, (summary.mean_dewater / max(snapshot.felt_watch_threshold, 1.0)) * 80.0))
-            if verdict.action == "QUARANTINE":
-                base_score = min(base_score, 25.0)
-            elif verdict.action == "DOWNWEIGHT":
-                base_score *= 0.85
-            nip_scores[summary.nip_id] = round(base_score, 2)
 
         if weighted_eff_den > 0.0:
             predicted_eff = weighted_eff_num / weighted_eff_den

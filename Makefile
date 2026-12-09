@@ -1,4 +1,4 @@
-.PHONY: test demo bench fault-replay serve
+.PHONY: test demo bench fault-replay scope-replay serve
 
 PYTHONPATH ?= src
 
@@ -13,6 +13,9 @@ bench:
 
 fault-replay:
 	PYTHONPATH=$(PYTHONPATH) python3 -m felt_dewater_align.cli fault-replay
+
+scope-replay:
+	PYTHONPATH=$(PYTHONPATH) python3 -m felt_dewater_align.cli scope-replay
 
 serve:
 	PYTHONPATH=$(PYTHONPATH) python3 -m felt_dewater_align.cli serve --host 0.0.0.0 --port 8000

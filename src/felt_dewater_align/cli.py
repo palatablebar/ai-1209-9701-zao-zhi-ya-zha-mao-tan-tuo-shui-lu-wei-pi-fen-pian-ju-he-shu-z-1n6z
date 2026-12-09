@@ -26,6 +26,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("fault-replay", help="Run 5-way parity, mask, offset, window, and rollback replay")
     sub.add_parser("fuzz", help="Alias for fault-replay")
 
+    sub.add_parser(
+        "scope-replay",
+        help="Verify over-limit scope equivalence, sparse alert anti-flicker, conflict/invalid hold, and sharing adjudication",
+    )
+
     serve_p = sub.add_parser("serve", help="Start standard-library ThreadingHTTPServer")
     serve_p.add_argument("--host", default="0.0.0.0", help="Bind host")
     serve_p.add_argument("--port", type=int, default=8000, help="Bind port")
@@ -60,6 +65,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if result.get("linear_scaling_ok") else 1
         if args.command in {"fault-replay", "fuzz"}:
             result = coord.run_fault_replay()
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result.get("all_passed") else 1
+        if args.command == "scope-replay":
+            result = coord.run_scope_replay()
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0 if result.get("all_passed") else 1
     finally:
