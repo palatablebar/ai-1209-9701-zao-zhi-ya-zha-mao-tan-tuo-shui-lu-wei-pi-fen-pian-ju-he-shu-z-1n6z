@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "felt-dewater-align"
+version = "0.1.0"
+description = "Paper press-section multi-nip felt dewatering micro-batch sharded aggregation and numerical alignment"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+felt-dewater = "felt_dewater_align.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

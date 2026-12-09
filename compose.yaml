@@ -1,0 +1,27 @@
+services:
+  felt-dewater-align:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18390:8000"
+    volumes:
+      - app_data:/data
+    environment:
+      - FELT_DATA_DIR=/data
+      - FELT_DB_PATH=/data/press_ledger.sqlite3
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).read()",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  app_data:
